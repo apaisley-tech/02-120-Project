@@ -58,8 +58,8 @@ import streamlit as st
 import inference
 import wright_fisher
 from animation import animated_histogram_figure, animated_sfs_figure
-from diversity import (control_limits, harmonic_sums, sample_stats_and_sfs, sfs_ratio,
-                       summarize_trials, tajima_critical_values)
+from diversity import (control_limits, harmonic_sums, sample_stats_and_sfs, summarize_trials,
+                       tajima_critical_values)
 from infinite_sites import expected_sample_pi
 from recovery import recovery_times
 
