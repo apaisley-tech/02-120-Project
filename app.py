@@ -35,6 +35,13 @@ RunScenario(settings)
     theoryPi ← ExpectedSamplePi of each history at the sampled generations
     return gens, steadyTrials, eventTrials, steady, event, recovery, the spectra and theoryPi
 
+EstimateSeconds(settings)
+    for the steady control and the event history, including the burn-in
+        for every generation of size N
+            cost ← cost + numTrials * 4Nμ * (ln 2N + 0.58)   (expected variable sites)
+    return cost / SiteUpdatesPerSecond
+    (an upper bound for growth, where variation has not yet built up to 4Nμ)
+
 FractionSignificant(dValues, lower, upper)
     for every recorded generation
         fraction ← share of populations whose D is below lower or above upper
@@ -95,6 +102,34 @@ def make_event_history(kind: str, normal_size: int, event_size: int, event_gens:
     if kind == "steady":
         return [normal_size] * total_gens
     raise ValueError(f"Unknown kind of history: {kind}")
+# Measured on an 8-core computer: the simulation updates 10-19 million sites a second.
+# The lower end is used so that estimates err on the slow side.
+SITE_UPDATES_PER_SECOND = 10e6
+# Settings estimated to take longer than this cannot be run.
+MAX_SECONDS = 120
+
+
+def estimate_seconds(settings: dict) -> float:
+    """
+    Estimates how long run_scenario will take. Every generation, each variable site
+    in each population is updated once, and a steady population of size N has about
+    4Nμ (ln 2N + 0.58) variable sites, so the cost is that number summed over every
+    generation of both histories (burn-in included) and every population.
+    Parameters:
+    - settings (dict): As in run_scenario.
+    Returns:
+    - float: The estimated time in seconds on a fast computer. It overestimates growth,
+      where variation takes many generations to build up to the new size's level.
+    """
+    normal_size, total_gens = settings["normal_size"], settings["total_gens"]
+    burn_in = [normal_size] * (10 * normal_size)
+    event = make_event_history(settings["kind"], normal_size, settings["event_size"],
+                               settings["event_gens"], total_gens)
+    sites = 0.0
+    for history in (burn_in + [normal_size] * total_gens, burn_in + event):
+        sizes = np.array(history, dtype=float)
+        sites += np.sum(4 * sizes * settings["mu"] * (np.log(2 * sizes) + 0.58))
+    return sites * settings["num_trials"] / SITE_UPDATES_PER_SECOND
 
 
 def choose_record_every(total_gens: int) -> int:
@@ -778,7 +813,16 @@ def main():
                    "steady": "second steady population"}[settings["kind"]]
     st.altair_chart(history_chart(settings, event_label), width="stretch")
 
-    if st.button("Run simulation", type="primary"):
+    seconds = estimate_seconds(settings)
+    too_slow = seconds > MAX_SECONDS
+    if too_slow:
+        st.warning(f"These settings would take about {seconds / 60:.0f} minutes or more. "
+                   "To run them, use fewer populations, fewer generations, a lower "
+                   "mutation rate or a smaller population size.")
+    else:
+        st.caption(f"Estimated time: up to about {max(5, round(seconds, -1)):.0f} seconds "
+                   "on a fast computer; the online app may be slower.")
+    if st.button("Run simulation", type="primary", disabled=too_slow):
         bar = st.progress(0.0, text="Simulating... 0%")
         st.session_state["result"] = run_scenario(
             settings, progress=lambda share: bar.progress(share, text=f"Simulating... {share:.0%}"))

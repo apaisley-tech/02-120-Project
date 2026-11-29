@@ -83,5 +83,45 @@ class TestSampleSizeDuringCrash(unittest.TestCase):
         self.assertFalse(any("gene copies" in c.value for c in at.sidebar.caption))
 
 
+class TestRunTimeLimit(unittest.TestCase):
+    def settings(self, **changes) -> dict:
+        settings = {"kind": "crash", "normal_size": 200, "event_size": 10, "event_gens": 20,
+                    "total_gens": 1500, "mu": 0.0125, "sample_size": 20, "num_trials": 200,
+                    "seed": 120}
+        settings.update(changes)
+        return settings
+
+    def test_default_settings_can_run(self):
+        """The default crash took 7 s and growth to 4000 took 37 s on an 8-core computer."""
+        import app
+        self.assertLess(app.estimate_seconds(self.settings()), 30)
+        growth = self.settings(kind="growth", event_size=4000)
+        self.assertLess(app.estimate_seconds(growth), app.MAX_SECONDS)
+
+    def test_estimate_errs_on_the_slow_side(self):
+        """A steady N = 400 at the highest mutation rate took 123 s."""
+        import app
+        steady = self.settings(kind="steady", normal_size=400, event_size=400, mu=0.05)
+        self.assertGreater(app.estimate_seconds(steady), 120)
+
+    def test_heaviest_settings_are_blocked(self):
+        """Growth from 400 to 4000 at the highest settings ran for over 8 minutes."""
+        import app
+        heaviest = self.settings(kind="growth", normal_size=400, event_size=4000,
+                                 event_gens=100, total_gens=3000, mu=0.05, sample_size=50,
+                                 num_trials=400)
+        self.assertGreater(app.estimate_seconds(heaviest), app.MAX_SECONDS)
+        at = AppTest.from_file("app.py", default_timeout=120)
+        at.run()
+        at.sidebar.select_slider[0].set_value(400).run()
+        mu = [s.label for s in at.sidebar.select_slider].index(
+            "Mutation rate μ (per gene copy per generation)")
+        at.sidebar.select_slider[mu].set_value(0.05).run()
+        populations = [s.label for s in at.sidebar.select_slider].index("Populations to simulate")
+        at.sidebar.select_slider[populations].set_value(400).run()
+        self.assertTrue(at.button[0].disabled)
+        self.assertTrue(any("minutes or more" in w.value for w in at.warning))
+
+
 if __name__ == "__main__":
     unittest.main()

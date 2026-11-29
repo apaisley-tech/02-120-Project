@@ -305,8 +305,9 @@ This opens the app in your browser. It has two modes, chosen at the top of the s
 
 **Explore an event.** Pick a steady, crash or growth history in the sidebar
 (normal and event population size, event length, mutation rate, sample size, number of
-populations), then press **Run simulation** (about 5–30 seconds; a progress bar shows how far
-it has got, and settings that were already simulated come back at once). The app simulates the
+populations), then press **Run simulation** (about 5–60 seconds; the app shows an
+estimate first, and a progress bar shows how far it has got. Settings that were already
+simulated come back at once, and settings estimated to take over 2 minutes cannot be run). The app simulates the
 event alongside a steady control and shows:
 
 - **Averages over time:** Tajima's D, π, θ_W and S averaged over the populations, with the
@@ -368,7 +369,7 @@ fewer cores they take longer, but give exactly the same results.
 .venv/bin/python -m unittest -v test_wright_fisher test_infinite_sites test_diversity test_recovery test_inference test_app test_animation test_linkage
 ```
 
-The 96 tests take about 45 seconds. Besides unit tests with hand-worked answers, they check
+The 99 tests take about 50 seconds. Besides unit tests with hand-worked answers, they check
 the simulation against population-genetics theory:
 
 - A neutral allele fixes with probability equal to its starting frequency.
@@ -388,6 +389,9 @@ the simulation against population-genetics theory:
 - The app runs even when a crash leaves fewer gene copies than the usual sample size:
   the sample size is limited to 2N during a crash (`test_app.py` drives the real app), and
   shows both animations, also when the same settings are run again.
+- The app's run-time estimate keeps the default settings runnable, errs on the slow side
+  (checked against measured times) and turns off **Run simulation** for settings that
+  would take many minutes.
 - Each animation has one frame per recorded generation, fixed axes, and frames that
   match the simulated numbers.
 - Working backwards finds a recent severe crash and large growth from single samples, and
