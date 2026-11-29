@@ -422,26 +422,41 @@ def sidebar_settings() -> dict:
     event_size = normal_size
     if kind == "crash":
         event_size = sb.slider("Crash to N =", 2, normal_size - 1,
-                               value=max(2, normal_size // 20), key=f"crash_{normal_size}")
+                               value=max(2, normal_size // 20), key=f"crash_{normal_size}",
+                               help="The population size during the crash. Afterwards it "
+                                    "returns to the normal size at once.")
     elif kind == "growth":
         options = [m * normal_size for m in [2, 5, 10, 20] if m * normal_size <= 4000]
         event_size = sb.select_slider("Grow to N =", options, value=options[-2],
                                       key=f"growth_{normal_size}",
-                                      help="Larger populations take longer to simulate.")
+                                      help="The size reached at the end of the growth, "
+                                           "rising by the same factor every generation. "
+                                           "Larger populations take longer to simulate.")
     event_gens = normal_size // 10
     if kind != "steady":
-        event_gens = sb.slider(f"{kind.capitalize()} lasts (generations)", 1, 100, value=20)
+        event_gens = sb.slider(f"{kind.capitalize()} lasts (generations)", 1, 100, value=20,
+                               help="Crash strength is length / (2 × crash size): crashes "
+                                    "of equal strength leave about the same mark."
+                               if kind == "crash" else
+                               "How many generations the growth takes. The population "
+                               "then stays at the new size.")
 
     sb.header("Genetics and sampling")
     mu = sb.select_slider("Mutation rate μ (per gene copy per generation)",
-                          [0.0025, 0.005, 0.0125, 0.025, 0.05], value=0.0125)
+                          [0.0025, 0.005, 0.0125, 0.025, 0.05], value=0.0125,
+                          help="The chance per generation that a gene copy gains a new "
+                               "mutation (at a site that has never mutated before). Higher "
+                               "rates give more variable sites and less noisy statistics.")
     sb.caption(f"θ = 4Nμ = {4 * normal_size * mu:g} for the steady population")
     # A sample cannot hold more sequences than the population has gene copies (2N),
     # and the populations are also sampled during the crash.
     max_sample = 50 if kind != "crash" else min(50, 2 * event_size)
     if max_sample > 4:
         sample_size = sb.slider("Sequences sampled per population (n)", 4, max_sample,
-                                value=min(20, max_sample))
+                                value=min(20, max_sample),
+                                help="How many DNA sequences are sampled from each "
+                                     "population every recorded generation, as in a "
+                                     "real study.")
     else:
         # Only one choice is left (a slider needs at least two), so no slider is drawn.
         sample_size = max_sample
@@ -450,11 +465,17 @@ def sidebar_settings() -> dict:
                    f"only 2N = {2 * event_size} gene copies to sample.")
 
     sb.header("Simulation")
-    total_gens = sb.slider("Generations to follow", 200, 3000, value=1500, step=100)
+    total_gens = sb.slider("Generations to follow", 200, 3000, value=1500, step=100,
+                           help="How long to follow the populations after the event "
+                                "begins. Recovery can take up to about 1000 generations "
+                                "after a crash and much longer after growth.")
     num_trials = sb.select_slider("Populations to simulate", [50, 100, 200, 400], value=200,
                                   help="More populations detect smaller differences "
                                        "but take longer.")
-    seed = int(sb.number_input("Random seed", min_value=0, value=120, step=1))
+    seed = int(sb.number_input("Random seed", min_value=0, value=120, step=1,
+                               help="The same seed and settings always give the same "
+                                    "results. Change it to see how much results vary by "
+                                    "chance."))
     return {"kind": kind, "normal_size": normal_size, "event_size": event_size,
             "event_gens": event_gens, "total_gens": total_gens, "mu": mu,
             "sample_size": sample_size, "num_trials": num_trials, "seed": seed}
@@ -556,6 +577,35 @@ def show_results(result: dict, settings: dict, event_label: str) -> None:
         st.download_button("Download CSV", table.to_csv(index=False), "simulation.csv",
                            "text/csv")
 
+
+FINDINGS = """
+**Short answer: yes, and the effect lasts far longer than the event itself.**
+
+- **Crashes** first make Tajima's D positive (rare variants are lost first), then negative
+  while new mutations build up again. π falls and takes hundreds of generations to recover:
+  a 20-generation crash from N = 200 to N = 10 is still detectable about 800 generations
+  later for D and 950 for π.
+- **What matters is crash strength**, length / (2 × crash size): a short, severe crash and
+  a long, mild one of the same strength take about as long to recover from.
+- **Growth** makes D negative (an excess of new, rare variants) for thousands of
+  generations: recovery takes about 2.5–6.5 × the new population size.
+- **Working backwards**, one sample is enough to recognize a severe crash or large growth,
+  but a mild crash looks like a steady population.
+
+**The measures** (from a sample of n DNA sequences):
+
+- **S**: the number of sites that vary within the sample.
+- **π** (nucleotide diversity): the average number of differences between two sequences.
+- **θ_W** (Watterson's θ): S divided by 1 + 1/2 + ... + 1/(n − 1). In a steady population
+  π and θ_W both average θ = 4Nμ.
+- **Tajima's D**: compares π (driven by middle-frequency variants) with θ_W (driven by rare
+  ones). About 0 when steady, positive when rare variants are missing, negative when they
+  are in excess (Tajima 1989).
+- **Site frequency spectrum**: how many variable sites are carried by 1, 2, ..., n − 1 of
+  the n sequences.
+
+Details, figures and methods are in the project's README.
+"""
 
 # The reference table used to work backwards (see inference.py).
 TABLE_SETTINGS = {"normal_size": 200, "mu": 0.0125, "sample_size": 20}
@@ -713,7 +763,11 @@ def main():
              "simulate it alongside a steady control population (Wright-Fisher model with "
              "infinite-sites mutation, after a burn-in of 10N generations).")
 
-    mode = st.sidebar.radio("Mode", ["Explore an event", "Work backwards"], horizontal=True)
+    with st.expander("What this project found, and what the measures mean"):
+        st.markdown(FINDINGS)
+    mode = st.sidebar.radio("Mode", ["Explore an event", "Work backwards"], horizontal=True,
+                            help="Explore an event: simulate a history and watch variation "
+                                 "change. Work backwards: guess the history from one sample.")
     if mode == "Work backwards":
         work_backwards_page()
         return

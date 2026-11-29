@@ -11,7 +11,31 @@ sequences from the simulated populations, and measures genetic variation with nu
 diversity (π), Watterson's θ and Tajima's D (Tajima 1989). Each crash or growth scenario is
 compared with a steady control population to see when the two can no longer be told apart.
 
-## Results so far
+## Answer in brief
+
+- **Yes, both change variation, and the effect lasts far longer than the event.** A
+  20-generation crash from N = 200 to N = 10 is still detectable about 800 generations later
+  (Tajima's D) and 950 generations later (π).
+- **For crashes, strength is what matters**, length / (2 × crash size). A short, severe crash
+  and a long, mild one of equal strength take about the same time to recover from. Halving
+  the population for 20 generations barely registers.
+- **Growth leaves a longer mark than any crash**: about 2.5–6.5 × the new population size in
+  generations (about 5,600 generations for growth from N = 200 to 1000).
+- **π takes longer to recover than D** after both crashes and growth.
+- **Working backwards**, one sample of 20 sequences reveals a severe crash or large growth
+  most of the time, but a mild crash looks like a steady population.
+- The simulation matches population-genetics theory throughout (π follows its predicted
+  values; D averages 0 when steady, is positive after a crash and negative after growth).
+
+**Contents:** [Results](#results) ·
+[Site frequency spectrum](#why-d-moves-the-site-frequency-spectrum) ·
+[Working backwards](#working-backwards-what-happened-to-this-population) ·
+[Linked sites](#linked-sites-does-the-simplification-matter) ·
+[Wrong population size](#working-backwards-with-the-wrong-population-size) ·
+[Limitations](#limitations) · [Setup](#setup) · [Interactive app](#interactive-app) ·
+[Running](#running) · [Tests](#tests) · [How it works](#how-it-works)
+
+## Results
 
 A 20-generation crash from N = 200 (200 simulated populations per line):
 
@@ -157,8 +181,106 @@ removing every sample from the same simulated population so no near-copy was lef
   time and the true time since the event 92% of the time. Single samples are noisy, though:
   the typical error in time since a crash is about 220 generations (80 after growth).
 
-Two limits: the reference table assumes the sample was taken with the same N, μ and n,
-and, like the rest of this project, that sites drift independently (see the app section).
+The reference table assumes the sample comes from a population with the same N, μ and n,
+and, like the rest of this project, that sites drift independently. The next two sections
+test what happens when either assumption is wrong.
+
+### Linked sites: does the simplification matter?
+
+The simulation above lets every site drift on its own, as if each were on a different
+chromosome. In a real stretch of DNA with no recombination, all sites share one family tree.
+`linkage.py` simulates that case: it traces the sampled sequences' ancestry back through the
+same size history, and mutations fall on the branches of that one tree. The population model
+and mutation rate are the same, so the averages should be too; only how much single samples
+vary should change.
+
+![Tajima's D after a crash and recovery times, unlinked against linked sites](figures/linkage.png)
+
+- **Same averages.** After a crash to N = 10 for 20 generations, average D follows the same
+  path for linked and unlinked sites (0.97 and 0.77 at the end of the crash; −0.44 and −0.57
+  at generation 200).
+- **Much noisier single samples.** In steady populations, the middle 90% of single-sample
+  D values spans −1.50 to 1.38 for linked sites but only −0.61 to 0.65 for unlinked ones.
+  When all sites share one tree, one deep or shallow tree moves every site at once.
+- **Shorter measured recovery times.** Linked sites recover sooner by this measure (for a
+  crash to N = 10, D after 404 generations instead of 732, π after 616 instead of 918; a crash
+  to N = 100 is not detected at all). This is mostly measurement, not biology: the averages
+  match, but with noisier samples the leftover difference is lost in the noise sooner. The
+  pattern is the same: more severe crashes take longer, and π takes longer than D.
+
+Working backwards with linked samples (3000 test samples each):
+
+| Test samples | Reference table | Steady called steady | Severe early crash called crash | Growth called growth | 90% range holds crash strength | holds crash time |
+|---|---|---|---|---|---|---|
+| unlinked | unlinked | 67% | 94% | 91% | 96% | 92% |
+| linked | unlinked | 35% | 94% | 88% | 85% | 82% |
+| linked | linked | 46% | 81% | 84% | 97% | 91% |
+
+Severe crashes and growth are still recognized with linked samples, but steady samples
+are often blamed on an event, and the ranges become overconfident when the table assumes
+the wrong model (82% instead of 90% for crash time). A table built from linked
+simulations makes the ranges honest again, though the noisier samples leave less to go
+on, so fewer histories are recognized. Real DNA, with some recombination, lies between
+the two cases.
+
+### Working backwards with the wrong population size
+
+The reference table assumes N = 200 before any event, but a real study only has an estimate
+of N. To test this, the same grid of histories was simulated starting from real sizes of 100
+to 400 (30 populations per history), and 3000 samples from each were judged against the
+N = 200 table:
+
+![How often working backwards is right when the real population size differs from the assumed one](figures/inference_wrong_size.png)
+
+| Real N | Steady called steady | Severe early crash called crash | Growth called growth | 90% range holds crash time |
+|---|---|---|---|---|
+| 100 | 0% | 100% | 83% | 56% |
+| 130 | 8% | 100% | 86% | 78% |
+| 160 | 30% | 93% | 88% | 87% |
+| **200 (assumed)** | **68%** | **93%** | **91%** | **90%** |
+| 250 | 70% | 93% | 96% | 90% |
+| 300 | 27% | 86% | 98% | 87% |
+| 400 | 0% | 71% | 100% | 62% |
+
+- **Steady populations are the first casualty.** A population smaller than assumed has less
+  variation than a steady N = 200 one, so it looks like it went through a crash; a larger
+  one has more, so it looks like it grew. A real N of 250 makes no difference, but at 160 or
+  300 only about 30% of steady samples are still called steady, and at half or double the
+  assumed N, none are.
+- **Severe crashes and growth stay visible.** Their signal is large enough that a severe
+  recent crash is still called a crash 71–100% of the time, and growth 83–100%, across the
+  whole range.
+- **The ranges become overconfident.** The 90% range for time since a crash holds the truth
+  only 56–62% of the time at half or double the assumed N.
+- So working backwards needs a good estimate of N (and μ) first. A steady verdict is the
+  most sensitive to this; a confident crash or growth verdict is more robust.
+
+## Limitations
+
+- **Unlinked sites.** The main simulation lets every site drift on its own, as if each
+  were on a different chromosome. Real DNA sequences are partly linked. Linked sites give
+  the same averages but noisier single samples (see [linked sites](#linked-sites-does-the-simplification-matter)).
+  The averages hold, but with linked sites the measured recovery times come out shorter
+  and single-sample results (and working backwards) are less certain than shown here.
+- **Recovery times depend on the settings.** They are measured against a steady control
+  with 200 simulated populations; more populations detect smaller leftover differences,
+  so times are longer. They vary by up to about a hundred generations between random
+  seeds after crashes, and several hundred after growth. Compare them only at the same
+  settings.
+- **Neutral, idealized populations.** Wright-Fisher populations have no selection, no
+  migration, no population structure, non-overlapping generations and random mating.
+  Every mutation hits a new site (infinite sites), and no site mutates twice.
+- **Simple histories.** Each history has one event: a crash with an instant drop and
+  instant recovery, or exponential growth to a new size that then stays fixed. Real
+  populations may have several events or gradual changes.
+- **Working backwards needs the right settings.** The reference table assumes
+  N = 200, μ = 0.0125 and n = 20, and only the histories in its grid. A real study would
+  need to estimate N and μ first (see
+  [wrong population size](#working-backwards-with-the-wrong-population-size)).
+- **Small populations.** To keep the runs fast, populations have hundreds to a few
+  thousand individuals, far fewer than most real species. Theory suggests the results
+  scale with N (time measured relative to N, crash strength as length / 2N), but larger
+  sizes were not simulated directly.
 
 ## Setup
 
@@ -211,7 +333,9 @@ The simulation lets every site drift independently, as if sites were unlinked. T
 the right averages, but D varies less from population to population than Tajima's test
 assumes (it assumes linked sites with no recombination). Tajima's standard limits would
 therefore almost never flag a sample, so the app takes its limits from the simulated
-steady control instead. The app shows Tajima's limits alongside for comparison.
+steady control instead. The app shows Tajima's limits alongside for comparison. (The
+[linked sites](#linked-sites-does-the-simplification-matter) section tests what changes
+when sites are linked.)
 
 ## Running
 
