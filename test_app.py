@@ -55,14 +55,14 @@ class TestSampleSizeDuringCrash(unittest.TestCase):
         self.assertEqual(slider.max, 10)
         self.assertLessEqual(slider.value, 10)
         self.assertTrue(any("only 2N = 10 gene copies" in c.value for c in at.sidebar.caption))
-        at.button[0].click().run()
+        at.button(key="run").click().run()
         self.assertEqual([e.value for e in at.exception], [])
         self.assertIn("Single samples", [t.label for t in at.tabs])
         # The two animations: the site frequency spectrum and the spread of D.
         self.assertEqual(len(at.get("plotly_chart")), 2)
         # Running again uses the stored simulations, which must not try to move the
         # progress bar of the earlier run.
-        at.button[0].click().run()
+        at.button(key="run").click().run()
         self.assertEqual([e.value for e in at.exception], [])
         self.assertEqual(len(at.get("plotly_chart")), 2)
 
@@ -74,7 +74,7 @@ class TestSampleSizeDuringCrash(unittest.TestCase):
         at = app_with("crash", 50, crash_size=2)
         self.assertFalse(any(s.label.startswith("Sequences sampled") for s in at.sidebar.slider))
         self.assertTrue(any("At most 4 sequences" in c.value for c in at.sidebar.caption))
-        at.button[0].click().run()
+        at.button(key="run").click().run()
         self.assertEqual([e.value for e in at.exception], [])
 
     def test_growth_keeps_full_range(self):
@@ -119,8 +119,44 @@ class TestRunTimeLimit(unittest.TestCase):
         at.sidebar.select_slider[mu].set_value(0.05).run()
         populations = [s.label for s in at.sidebar.select_slider].index("Populations to simulate")
         at.sidebar.select_slider[populations].set_value(400).run()
-        self.assertTrue(at.button[0].disabled)
+        self.assertTrue(at.button(key="run").disabled)
         self.assertTrue(any("minutes or more" in w.value for w in at.warning))
+
+
+class TestExamples(unittest.TestCase):
+    def test_examples_set_the_controls(self):
+        at = AppTest.from_file("app.py", default_timeout=120)
+        at.run()
+        buttons = {b.label: b for b in at.sidebar.button}
+        buttons["Long and shallow"].click().run()
+        self.assertEqual(at.sidebar.radio[1].value, "crash")
+        self.assertEqual(at.sidebar.slider(key="crash_200").value, 40)
+        self.assertEqual(at.sidebar.slider(key="event_gens").value, 40)
+
+        buttons = {b.label: b for b in at.sidebar.button}
+        buttons["Big growth"].click().run()
+        self.assertEqual(at.sidebar.radio[1].value, "growth")
+        self.assertEqual(at.sidebar.select_slider(key="growth_200").value, 2000)
+        self.assertEqual([e.value for e in at.exception], [])
+
+    def test_example_resets_other_controls(self):
+        """An example starts from the defaults, not from whatever was set before."""
+        at = AppTest.from_file("app.py", default_timeout=120)
+        at.run()
+        at.sidebar.select_slider(key="num_trials").set_value(50).run()
+        at.sidebar.select_slider(key="normal_size").set_value(400).run()
+        {b.label: b for b in at.sidebar.button}["Severe crash"].click().run()
+        self.assertEqual(at.sidebar.select_slider(key="num_trials").value, 200)
+        self.assertEqual(at.sidebar.select_slider(key="normal_size").value, 200)
+        self.assertEqual(at.sidebar.slider(key="crash_200").value, 10)
+        self.assertEqual([e.value for e in at.exception], [])
+
+    def test_every_example_can_run(self):
+        import app
+        for name, (_, chosen) in app.EXAMPLES.items():
+            settings = {**app.DEFAULTS, **chosen, "sample_size": 20}
+            settings["event_size"] = chosen.get("crash_size", chosen.get("growth_size"))
+            self.assertLess(app.estimate_seconds(settings), app.MAX_SECONDS, name)
 
 
 if __name__ == "__main__":

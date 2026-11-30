@@ -137,11 +137,6 @@ share, so a steady population lies along 1 (500 populations, n = 20):
   new mutations each generation, and they have not had time to drift to higher
   frequencies. This is the negative D.
 
-Recovery times vary by up to about a hundred generations from one random seed to the next
-after crashes (more after growth, up to several hundred),
-and depend on the number of simulated populations (more populations can detect smaller
-leftover differences), so they should be compared at the same settings.
-
 ### Working backwards: what happened to this population?
 
 The results above run forwards: given a history, what does variation look like? A real
@@ -208,7 +203,9 @@ vary should change.
   match, but with noisier samples the leftover difference is lost in the noise sooner. The
   pattern is the same: more severe crashes take longer, and π takes longer than D.
 
-Working backwards with linked samples (3000 test samples each):
+Working backwards with linked samples (3000 test samples per row, 1000 each of steady,
+crash and growth; the first row repeats the unlinked test above on this smaller set, so its
+numbers differ slightly from the 9000-sample test):
 
 | Test samples | Reference table | Steady called steady | Severe early crash called crash | Growth called growth | 90% range holds crash strength | holds crash time |
 |---|---|---|---|---|---|---|
@@ -227,8 +224,10 @@ the two cases.
 
 The reference table assumes N = 200 before any event, but a real study only has an estimate
 of N. To test this, the same grid of histories was simulated starting from real sizes of 100
-to 400 (30 populations per history), and 3000 samples from each were judged against the
-N = 200 table:
+to 400 (30 populations per history), and 3000 samples from each (1000 each of steady,
+crash and growth) were judged against the N = 200 table. The row for N = 200 uses newly
+simulated populations rather than the table's own, so it differs slightly from the tests
+above:
 
 ![How often working backwards is right when the real population size differs from the assumed one](figures/inference_wrong_size.png)
 
@@ -305,10 +304,11 @@ This opens the app in your browser. It has two modes, chosen at the top of the s
 
 **Explore an event.** Pick a steady, crash or growth history in the sidebar
 (normal and event population size, event length, mutation rate, sample size, number of
-populations), then press **Run simulation** (about 5–60 seconds; the app shows an
-estimate first, and a progress bar shows how far it has got. Settings that were already
-simulated come back at once, and settings estimated to take over 2 minutes cannot be run). The app simulates the
-event alongside a steady control and shows:
+populations), or press one of the **Examples** buttons, then press **Run simulation**
+(about 5–60 seconds; the app shows an estimate first, and a progress bar shows how far it
+has got. Settings that were already simulated come back at once, and settings estimated to
+take over 2 minutes cannot be run). The app simulates the event alongside a steady control
+and shows:
 
 - **Averages over time:** Tajima's D, π, θ_W and S averaged over the populations, with the
   generation at which the event can no longer be told apart from the control. For π, dotted
@@ -326,9 +326,9 @@ event alongside a steady control and shows:
 simulate a **mystery population** (it picks a random history and shows one sample's π, S
 and singletons; press **Reveal the truth** afterwards), or **enter your own numbers**. The
 app shows the chance of steady, crash and growth, the likely strength (or size after
-growth) and time since the event, and a heat map of the possibilities. The reference table
-for these settings is included in `inference_cache/`, so this mode starts at once; tables for
-other settings take about a minute to build and are then saved there too.
+growth) and time since the event, and a heat map of the possibilities. The app's reference
+table (N = 200, μ = 0.0125, n = 20) is included in `inference_cache/`, so this mode starts at
+once.
 
 The simulation lets every site drift independently, as if sites were unlinked. This gives
 the right averages, but D varies less from population to population than Tajima's test
@@ -369,7 +369,7 @@ fewer cores they take longer, but give exactly the same results.
 .venv/bin/python -m unittest -v test_wright_fisher test_infinite_sites test_diversity test_recovery test_inference test_app test_animation test_linkage
 ```
 
-The 99 tests take about 50 seconds. Besides unit tests with hand-worked answers, they check
+The 102 tests take about 55 seconds. Besides unit tests with hand-worked answers, they check
 the simulation against population-genetics theory:
 
 - A neutral allele fixes with probability equal to its starting frequency.
@@ -392,6 +392,8 @@ the simulation against population-genetics theory:
 - The app's run-time estimate keeps the default settings runnable, errs on the slow side
   (checked against measured times) and turns off **Run simulation** for settings that
   would take many minutes.
+- Each **Examples** button sets the controls it names, resets the others to their defaults,
+  and gives settings that can run.
 - Each animation has one frame per recorded generation, fixed axes, and frames that
   match the simulated numbers.
 - Working backwards finds a recent severe crash and large growth from single samples, and

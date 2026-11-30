@@ -758,7 +758,8 @@ def make_linkage_figure(normal_size: int, mu: float, sample_size: int, gens_cras
                                                       sample_size=sample_size,
                                                       linked=model == "linked")
               for model in simulators}
-    print("\nWorking backwards (3000 test samples each; % right kind, % of 90% ranges "
+    print("\nWorking backwards (3000 test samples per row, 1000 of each kind; "
+          "% right kind, % of 90% ranges "
           "holding the truth):")
     for label, reference, tests in [("unlinked samples, unlinked table", "unlinked", None),
                                     ("linked samples, unlinked table", "unlinked", "linked"),

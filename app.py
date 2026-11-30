@@ -65,6 +65,8 @@ from recovery import recovery_times
 
 EVENT_COLOR = "#2a78d6"
 STEADY_COLOR = "#8a8984"
+# Reference lines and labels: a mid gray that reads on light and dark backgrounds.
+REFERENCE_COLOR = "#8a8984"
 STAT_NAMES = {"D": "Tajima's D", "pi": "π", "theta_w": "Watterson's θ", "S": "S"}
 STAT_HELP = {
     "D": "Positive when rare variants are missing (after a crash), negative when they are "
@@ -247,6 +249,16 @@ def run_scenario(settings: dict, progress=None) -> dict:
             "event_sizes": event_sizes}
 
 
+def ink_color() -> str:
+    """
+    Picks a near-black or near-white for the theory line, to stand out against the
+    app's light or dark background.
+    Returns:
+    - str: A hex color.
+    """
+    return "#e8e6e1" if st.context.theme.type == "dark" else "#0b0b0b"
+
+
 def color_scale(event_label: str) -> alt.Scale:
     """
     Gives the event and the steady control the same colors in every chart.
@@ -355,19 +367,20 @@ def stat_chart(result: dict, stat: str, settings: dict, event_label: str) -> alt
                           "population": label})
             for label, key in [(event_label, "event"), ("steady control", "steady")]])
         layers.append(alt.Chart(theory).mark_line(
-            color="#0b0b0b", strokeWidth=1.2, strokeDash=[1, 3]).encode(
+            color=ink_color(), strokeWidth=1.2, strokeDash=[1, 3]).encode(
             x=x, y="theory:Q", detail="population:N"))
     if stat == "D":
         layers.append(alt.Chart(pd.DataFrame({"y": [0]})).mark_rule(
-            color="#52514e", strokeWidth=0.8).encode(y="y:Q"))
+            color=REFERENCE_COLOR, strokeWidth=0.8).encode(y="y:Q"))
     recovered = result["recovery"][stat]
     if recovered is not None and settings["kind"] != "steady":
         marker = pd.DataFrame({"generation": [recovered],
                                "label": [f"back to normal at {recovered}"]})
-        layers.append(alt.Chart(marker).mark_rule(color="#52514e", strokeDash=[2, 3]).encode(
+        layers.append(alt.Chart(marker).mark_rule(color=REFERENCE_COLOR,
+                                                  strokeDash=[2, 3]).encode(
             x="generation:Q"))
         layers.append(alt.Chart(marker).mark_text(align="left", dx=4, dy=8, baseline="top",
-                                                  color="#52514e", fontSize=11).encode(
+                                                  color=REFERENCE_COLOR, fontSize=11).encode(
             x="generation:Q", y=alt.value(0), text="label:N"))
 
     # Hover: a crosshair on the nearest recorded generation and a tooltip with both values.
@@ -414,7 +427,7 @@ def significance_chart(result: dict, lower: float, upper: float, settings: dict,
         tooltip=["population", "generation", alt.Tooltip("percent:Q", format=".1f")],
     )
     five = alt.Chart(pd.DataFrame({"y": [5]})).mark_rule(
-        color="#52514e", strokeDash=[2, 3]).encode(y="y:Q")
+        color=REFERENCE_COLOR, strokeDash=[2, 3]).encode(y="y:Q")
     return (event_band(settings) + five + lines).properties(height=260)
 
 
@@ -441,35 +454,84 @@ def describe_recovery(gen: int | None, total_gens: int) -> str:
     return f"after {gen} gens" if gen is not None else f"not within {total_gens} gens"
 
 
+# One-click examples of the main results. Each sets the sidebar controls it names;
+# the others keep their defaults (DEFAULTS).
+DEFAULTS = {"kind": "crash", "normal_size": 200, "event_gens": 20, "mu": 0.0125,
+            "total_gens": 1500, "num_trials": 200, "seed": 120}
+EXAMPLES = {
+    "Severe crash": ("A crash to N = 10 for 20 generations (strength 1): still detectable "
+                     "about 800 generations later.",
+                     {"kind": "crash", "crash_size": 10, "event_gens": 20}),
+    "Mild crash": ("Halving the population for 20 generations (strength 0.1) barely "
+                   "registers.",
+                   {"kind": "crash", "crash_size": 100, "event_gens": 20}),
+    "Short and deep": ("A crash to N = 20 for 20 generations, strength 0.5. Compare with "
+                       "Long and shallow: the same strength leaves about the same mark.",
+                       {"kind": "crash", "crash_size": 20, "event_gens": 20}),
+    "Long and shallow": ("A crash to N = 40 for 40 generations, also strength 0.5.",
+                         {"kind": "crash", "crash_size": 40, "event_gens": 40}),
+    "Big growth": ("Growth from N = 200 to 2000 over 20 generations: D stays negative "
+                   "for well over 1000 generations.",
+                   {"kind": "growth", "growth_size": 2000, "event_gens": 20}),
+}
+
+
+def apply_example(name: str) -> None:
+    """
+    Sets the sidebar controls to one of EXAMPLES (called when its button is pressed,
+    before the controls are drawn again).
+    Parameters:
+    - name (str): A key of EXAMPLES.
+    """
+    settings = {**DEFAULTS, **EXAMPLES[name][1]}
+    for key in DEFAULTS:
+        st.session_state[key] = settings[key]
+    size = settings["normal_size"]
+    if "crash_size" in settings:
+        st.session_state[f"crash_{size}"] = settings["crash_size"]
+    if "growth_size" in settings:
+        st.session_state[f"growth_{size}"] = settings["growth_size"]
+
+
 def sidebar_settings() -> dict:
     """
-    Draws the controls in the sidebar and returns what the user picked.
+    Draws the controls in the sidebar and returns what the user picked. The controls
+    take their starting values from st.session_state (set from DEFAULTS, or by
+    apply_example), so an example can change them.
     Returns:
     - dict: The settings, as described in run_scenario.
     """
     sb = st.sidebar
+    for key, value in DEFAULTS.items():
+        st.session_state.setdefault(key, value)
+    with sb.expander("Examples", expanded=False):
+        for name, (description, _) in EXAMPLES.items():
+            st.button(name, help=description, on_click=apply_example, args=(name,),
+                      width="stretch")
     sb.header("Population history")
-    kind = sb.radio("Event", ["crash", "growth", "steady"], horizontal=True,
+    kind = sb.radio("Event", ["crash", "growth", "steady"], horizontal=True, key="kind",
                     format_func={"crash": "Crash", "growth": "Growth",
                                  "steady": "Steady (no event)"}.get)
-    normal_size = sb.select_slider("Normal population size N", [50, 100, 200, 400], value=200,
+    normal_size = sb.select_slider("Normal population size N", [50, 100, 200, 400],
+                                   key="normal_size",
                                    help="The size during the burn-in and in the steady control.")
     event_size = normal_size
     if kind == "crash":
-        event_size = sb.slider("Crash to N =", 2, normal_size - 1,
-                               value=max(2, normal_size // 20), key=f"crash_{normal_size}",
+        st.session_state.setdefault(f"crash_{normal_size}", max(2, normal_size // 20))
+        event_size = sb.slider("Crash to N =", 2, normal_size - 1, key=f"crash_{normal_size}",
                                help="The population size during the crash. Afterwards it "
                                     "returns to the normal size at once.")
     elif kind == "growth":
         options = [m * normal_size for m in [2, 5, 10, 20] if m * normal_size <= 4000]
-        event_size = sb.select_slider("Grow to N =", options, value=options[-2],
-                                      key=f"growth_{normal_size}",
+        st.session_state.setdefault(f"growth_{normal_size}", options[-2])
+        event_size = sb.select_slider("Grow to N =", options, key=f"growth_{normal_size}",
                                       help="The size reached at the end of the growth, "
                                            "rising by the same factor every generation. "
                                            "Larger populations take longer to simulate.")
     event_gens = normal_size // 10
     if kind != "steady":
-        event_gens = sb.slider(f"{kind.capitalize()} lasts (generations)", 1, 100, value=20,
+        event_gens = sb.slider(f"{kind.capitalize()} lasts (generations)", 1, 100,
+                               key="event_gens",
                                help="Crash strength is length / (2 × crash size): crashes "
                                     "of equal strength leave about the same mark."
                                if kind == "crash" else
@@ -478,7 +540,7 @@ def sidebar_settings() -> dict:
 
     sb.header("Genetics and sampling")
     mu = sb.select_slider("Mutation rate μ (per gene copy per generation)",
-                          [0.0025, 0.005, 0.0125, 0.025, 0.05], value=0.0125,
+                          [0.0025, 0.005, 0.0125, 0.025, 0.05], key="mu",
                           help="The chance per generation that a gene copy gains a new "
                                "mutation (at a site that has never mutated before). Higher "
                                "rates give more variable sites and less noisy statistics.")
@@ -500,14 +562,15 @@ def sidebar_settings() -> dict:
                    f"only 2N = {2 * event_size} gene copies to sample.")
 
     sb.header("Simulation")
-    total_gens = sb.slider("Generations to follow", 200, 3000, value=1500, step=100,
+    total_gens = sb.slider("Generations to follow", 200, 3000, step=100, key="total_gens",
                            help="How long to follow the populations after the event "
                                 "begins. Recovery can take up to about 1000 generations "
                                 "after a crash and much longer after growth.")
-    num_trials = sb.select_slider("Populations to simulate", [50, 100, 200, 400], value=200,
+    num_trials = sb.select_slider("Populations to simulate", [50, 100, 200, 400],
+                                  key="num_trials",
                                   help="More populations detect smaller differences "
                                        "but take longer.")
-    seed = int(sb.number_input("Random seed", min_value=0, value=120, step=1,
+    seed = int(sb.number_input("Random seed", min_value=0, step=1, key="seed",
                                help="The same seed and settings always give the same "
                                     "results. Change it to see how much results vary by "
                                     "chance."))
@@ -592,7 +655,10 @@ def show_results(result: dict, settings: dict, event_label: str) -> None:
             f"Tajima's standard 5% limits for n = {n} are {tajima_lower:.2f} and "
             f"{tajima_upper:.2f}. They are wider because they assume the sites are linked "
             "on one stretch of DNA, while this simulation lets every site drift "
-            "independently, so D varies less from population to population.")
+            "independently, so D varies less from population to population. In the "
+            "project's test with N = 200 and n = 20, the middle 90% of steady samples' D "
+            "spans about −0.6 to 0.65 with independent sites but −1.5 to 1.4 with linked "
+            "sites (see the README).")
         st.markdown("**The spread of D across populations over time.** Press **▶ Play**: "
                     "the dotted lines are the steady control's 95% range, and samples "
                     "beyond them look unusual.")
@@ -822,7 +888,7 @@ def main():
     else:
         st.caption(f"Estimated time: up to about {max(5, round(seconds, -1)):.0f} seconds "
                    "on a fast computer; the online app may be slower.")
-    if st.button("Run simulation", type="primary", disabled=too_slow):
+    if st.button("Run simulation", type="primary", disabled=too_slow, key="run"):
         bar = st.progress(0.0, text="Simulating... 0%")
         st.session_state["result"] = run_scenario(
             settings, progress=lambda share: bar.progress(share, text=f"Simulating... {share:.0%}"))
